@@ -1,0 +1,66 @@
+import os, random, time, urllib.parse, requests
+
+PAGE_ID = os.environ["FB_PAGE_ID"]
+TOKEN = os.environ["FB_PAGE_TOKEN"]
+POLL_KEY = os.environ.get("POLLINATIONS_KEY", "")
+
+PEOPLE = [
+    "a young bearded man in a light green kurta and brown prayer cap",
+    "an elderly village woman smiling warmly",
+    "a young man in a white kurta with green shawl",
+    "a village family with children gathered around",
+    "a skilled craftsman with a checkered scarf",
+]
+MATERIALS = ["clay", "bamboo", "carved wood", "black granite", "white marble", "cardboard and paper", "sand", "carved tree trunk"]
+SUBJECTS = [
+    "a detailed miniature of the Kaaba and Masjid al-Haram",
+    "a detailed miniature of Masjid an-Nabawi with the green dome",
+    "a miniature mosque with tall minarets",
+]
+SETTINGS = [
+    "mud-brick village courtyard", "bamboo workshop surrounded by palm trees",
+    "pine forest with mountains", "stone workshop with chisels and dust",
+    "desert village at golden hour",
+]
+
+def make_prompt():
+    return (f"Ultra realistic photo, {random.choice(PEOPLE)} making {random.choice(SUBJECTS)} "
+            f"out of {random.choice(MATERIALS)}, {random.choice(SETTINGS)}, "
+            "natural light, sharp details, vertical 4:5 portrait, no text, no watermark")
+
+CAPTIONS = [
+    "MashaAllah 🤍 Kaisa laga? Comment mein batayein.",
+    "Haath ki kaarigari ka kamaal 🕌✨ Share zaroor karein.",
+    "SubhanAllah 💚 Aap ki raye kya hai?",
+]
+HASHTAGS = "#miniatureart #islamic #kaaba #madina #handmade #art"
+
+def gen_image(prompt, path):
+    seed = random.randint(1, 10**6)
+    url = ("https://image.pollinations.ai/prompt/" + urllib.parse.quote(prompt) +
+           f"?width=1080&height=1350&model=flux&nologo=true&seed={seed}")
+    headers = {"Authorization": f"Bearer {POLL_KEY}"} if POLL_KEY else {}
+    for attempt in range(4):
+        try:
+            r = requests.get(url, headers=headers, timeout=120)
+            if r.status_code == 200 and r.headers.get("content-type", "").startswith("image"):
+                open(path, "wb").write(r.content)
+                return
+            print("image attempt", attempt, r.status_code)
+        except Exception as e:
+            print("image error", e)
+        time.sleep(15 * (attempt + 1))
+    raise SystemExit("Image generate nahi hui")
+
+def post(path, caption):
+    r = requests.post(
+        f"https://graph.facebook.com/v21.0/{PAGE_ID}/photos",
+        data={"caption": caption, "access_token": TOKEN, "published": "true"},
+        files={"source": open(path, "rb")}, timeout=120)
+    print(r.status_code, r.text)
+    r.raise_for_status()
+
+if __name__ == "__main__":
+    prompt = make_prompt()
+    print("Prompt:", prompt)
+    gen_image(prompt, "out.jpg")
